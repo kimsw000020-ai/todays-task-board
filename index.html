@@ -257,6 +257,7 @@ footer{max-width:1220px;margin:10px auto 26px;padding:0 16px;color:var(--dim);fo
     <button class="tab" data-f="imds">🖥️ IMDS/CAMDS</button>
     <button class="tab" data-f="system">📌 System</button>
     <button class="tab" data-f="engineers">👤 팀원 핵심이슈</button>
+    <button class="tab" data-f="overtime">⏱️ Overtime</button>
     <button class="tab" data-f="attendance">⏱️ 근태 Analytics Pro</button>
   </div>
   <section class="charts" id="charts"></section>
@@ -382,7 +383,65 @@ function renderTaskCharts(){
     ${renderProtoChart(p.chart, ps)}
     ${renderBacklogChart(m.backlog_trend, ms)}
     ${renderImdsQuarterlyChart(i.quarterly_summary)}
-    ${renderCmdtMonthlyChart(DATA.cmdt)}`;
+    ${renderCmdtMonthlyChart(DATA.cmdt)}
+    ${renderOvertimeCharts(DATA.overtime)}`;
+}
+
+function renderOvertimeCharts(ot){
+  if(!ot || ot.status==='MISSING' || !Array.isArray(ot.monthly_series) || !ot.monthly_series.length) return '';
+  const teams=ot.by_team||[], persons=ot.by_person||[], mon=ot.monthly_series||[];
+  const mxT=Math.max(...teams.map(x=>+x.hours||0),1), mxP=Math.max(...persons.map(x=>+x.hours||0),1);
+  const W=680, H=155, Px=34, Py=24, bot=H-22;
+  const mxM=Math.max(...mon.map(x=>+x.hours||0),1), mxC=Math.max(...mon.map(x=>+x.cumulative_hours||0),1);
+  const step=(W-Px*2)/Math.max(mon.length,1), bw=Math.min(34, Math.max(14, Math.floor(step*0.48)));
+  const pts=mon.map((m,idx)=>{
+    const cx=Px+step*idx+step/2, mh=+m.hours||0, ch=+m.cumulative_hours||0;
+    return {cx, mh, ch, lbl:m.label||m.month, mH:Math.max(4,Math.round((mh/mxM)*(bot-Py-14))), cY:bot-((ch/mxC)*(bot-Py-14))};
+  });
+  const cLine=pts.map(p=>`${p.cx.toFixed(1)},${p.cY.toFixed(1)}`).join(' ');
+  return `
+    <div class="card">
+      <h2><span>🏢 팀별 Overtime 현황</span><span class="tag">${ot.total_hours??0} hr · ${ot.total_requests??0}건</span></h2>
+      <div class="chart-body">
+        ${teams.map(t=>`
+          <div class="wrow" style="grid-template-columns:96px 1fr 78px">
+            <div class="wname">${esc(t.team)}</div>
+            <div class="wtrack"><i style="width:${((+t.hours||0)/mxT*100).toFixed(0)}%;background:#38bdf8"></i></div>
+            <div class="wcnt" style="width:auto">${t.hours}h (${t.ratio}%)</div>
+          </div>`).join('')}
+      </div>
+    </div>
+    <div class="card">
+      <h2><span>👤 담당자별 Overtime 현황</span><span class="tag">${ot.member_count??0}명</span></h2>
+      <div class="chart-body">
+        ${persons.slice(0,8).map(p=>`
+          <div class="wrow" style="grid-template-columns:92px 1fr 72px">
+            <div class="wname">${esc(p.name)} <span style="opacity:.65;font-size:10px">${esc(p.team.replace('Proto',''))}</span></div>
+            <div class="wtrack"><i style="width:${((+p.hours||0)/mxP*100).toFixed(0)}%;background:#818cf8"></i></div>
+            <div class="wcnt" style="width:auto">${p.hours}h (${p.count}건)</div>
+          </div>`).join('')}
+      </div>
+    </div>
+    <div class="card" style="grid-column:1/-1">
+      <h2><span>📈 월별 &amp; 누적 Overtime 추이</span><span class="tag y">누적 ${ot.total_hours??0} hr · 최근월 ${ot.latest_month_hours??0} hr</span></h2>
+      <svg class="chart-box" style="height:165px" viewBox="0 0 ${W} ${H}">
+        ${pts.map(p=>`
+          <rect x="${(p.cx-bw/2).toFixed(1)}" y="${(bot-p.mH).toFixed(1)}" width="${bw}" height="${p.mH}" rx="3" fill="rgba(56,189,248,0.55)" stroke="#38bdf8" stroke-width="0.8"/>
+          <text x="${p.cx.toFixed(1)}" y="${(bot-p.mH-4).toFixed(1)}" text-anchor="middle" fill="#7dd3fc" font-size="9.5" font-weight="700">${p.mh}h</text>
+          <text x="${p.cx.toFixed(1)}" y="${H-6}" text-anchor="middle" fill="#cbd5e1" font-size="10" font-weight="700">${esc(p.lbl)}</text>
+        `).join('')}
+        <polyline fill="none" stroke="#fb923c" stroke-width="2.4" points="${cLine}"/>
+        ${pts.map(p=>`
+          <circle cx="${p.cx.toFixed(1)}" cy="${p.cY.toFixed(1)}" r="4" fill="#fb923c" stroke="#0b1220" stroke-width="1.3"/>
+          <text x="${p.cx.toFixed(1)}" y="${(p.cY-7).toFixed(1)}" text-anchor="middle" fill="#fdba74" font-size="9.5" font-weight="800">${p.ch}h</text>
+        `).join('')}
+      </svg>
+      <div class="legend">
+        <span><i class="dot" style="background:#38bdf8"></i>월별 OT 시간 (hr)</span>
+        <span><i class="dot" style="background:#fb923c"></i>누적 OT 시간 (hr)</span>
+        <span>총 ${ot.total_requests??0}건 승인</span>
+      </div>
+    </div>`;
 }
 
 function renderCmdtMonthlyChart(cm){
@@ -778,6 +837,11 @@ function render(){
   }
   if(FILTER==='all'||FILTER==='engineers'){
     html+=renderEngineerBriefingsSection();
+  }
+  if(FILTER==='overtime'){
+    const ot=DATA.overtime||{};
+    const persons=ot.by_person||[];
+    html+=`<section class="card" style="grid-column:1/-1"><h2><span>⏱️ 담당자별 Overtime 상세 집계</span><span class="tag">${ot.total_hours??0} hr · ${ot.total_requests??0}건</span></h2><div class="list">${persons.map(p=>`<div class="tcard"><div class="tcard-top"><div class="ttitle">${esc(p.name)} <span class="tag">${esc(p.team)}</span></div><span class="tag y">${p.hours} hr (${p.count}건 · 평균 ${p.avg_hours}h)</span></div></div>`).join('')}</div></section>`;
   }
   $('#app').innerHTML=html;
 }
