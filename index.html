@@ -269,7 +269,7 @@ footer{max-width:1220px;margin:10px auto 26px;padding:0 16px;color:var(--dim);fo
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let DATA=null, ATT=null, ENG_BRIEF=null, SEL_ENG='김성훈', FILTER='all', ATT_MONTH=null, ATT_EMP=null, ATT_DEPT='all';
+let DATA=null, ATT=null, ENG_BRIEF=null, SEL_ENG='김성훈', DIST_MODE='weekly', FILTER='all', ATT_MONTH=null, ATT_EMP=null, ATT_DEPT='all';
 const FOCUS_ENGINEERS=['김성훈','박동근','김예경','박성우','김선진','김승영','이상진'];
 const TEAM_DEPT={
   '김성훈':'Proto Shop','박동근':'Proto Shop','장은주':'Proto Shop','서민숙':'Proto Shop','이은순':'Proto Shop','정성호':'Proto Shop(GP)',
@@ -348,24 +348,33 @@ function renderTaskCharts(){
       <div class="chart-body">
         <div class="gauges">
           ${gaugeSvg(ps.overall_achievement_rate,'#38bdf8','Proto 달성률')}
-          ${gaugeSvg(ms.pass_rate,'#34d399','측정 합격률')}
+          ${gaugeSvg(ms.completion_rate_3m??bt.completion_rate??ms.pass_rate,'#34d399','측정 완료율(3M)')}
           ${gaugeSvg(is.completion_rate,'#818cf8','IMDS 완료율')}
         </div>
       </div>
     </div>
     <div class="card">
-      <h2><span>👥 금일 중점 업무 분포 (7명)</span><span class="tag">${ENG_BRIEF&&Array.isArray(ENG_BRIEF.distribution)&&ENG_BRIEF.distribution.length?`총 ${ENG_BRIEF.distribution.reduce((a,x)=>a+(+x.today_actions_count||0),0)}건 · 이슈 ${ENG_BRIEF.distribution.reduce((a,x)=>a+(+x.issues_count||0),0)}건`:`총 ${totalToday}건`}</span></h2>
+      <h2><span>👥 ${DIST_MODE==='today'?'금일':'주간'} 중점 업무 분포 (7명)</span>
+        <span style="display:inline-flex;gap:4px;align-items:center">
+          <button class="tab ${DIST_MODE==='today'?'on':''}" style="padding:2px 8px;font-size:10.5px" onclick="DIST_MODE='today';renderTaskCharts()">금일</button>
+          <button class="tab ${DIST_MODE==='weekly'?'on':''}" style="padding:2px 8px;font-size:10.5px" onclick="DIST_MODE='weekly';renderTaskCharts()">주간</button>
+        </span>
+      </h2>
       <div class="chart-body">
         ${(()=>{
           const dist=(ENG_BRIEF&&Array.isArray(ENG_BRIEF.distribution)&&ENG_BRIEF.distribution.length)
-            ? FOCUS_ENGINEERS.map(n=>{const f=ENG_BRIEF.distribution.find(d=>d.name===n)||{};return {name:n,cnt:+(f.today_actions_count??f.last_24h_count??0),iss:+(f.issues_count||0),hi:+(f.high_issues_count||0)};})
+            ? FOCUS_ENGINEERS.map(n=>{
+                const f=ENG_BRIEF.distribution.find(d=>d.name===n)||{};
+                const cnt=DIST_MODE==='today' ? +(f.today_actions_count??f.last_24h_count??0) : +(f.weekly_mail_count??0);
+                return {name:n,cnt,iss:+(f.issues_count||0),hi:+(f.high_issues_count||0)};
+              })
             : topO.map(([name,cnt])=>({name,cnt,iss:0,hi:0}));
           const mxD=Math.max(...dist.map(x=>x.cnt),1);
           return dist.length?dist.map(d=>`
             <div class="wrow" style="cursor:pointer" onclick="selectEngBrief('${esc(d.name)}',true)" title="${esc(d.name)} 핵심이슈 보기">
               <div class="wname" title="${esc(d.name)}">${esc(d.name)}</div>
               <div class="wtrack"><i style="width:${(d.cnt/mxD*100).toFixed(0)}%;background:${d.hi>0?'#f87171':(d.iss>0?'#fbbf24':'#38bdf8')}"></i></div>
-              <div class="wcnt" style="width:auto;min-width:54px">${d.cnt}건${d.iss?` · <span style="color:${d.hi>0?'#f87171':'#fbbf24'}">이슈${d.iss}</span>`:''}</div>
+              <div class="wcnt" style="width:auto;min-width:62px">${d.cnt}건${d.iss?` · <span style="color:${d.hi>0?'#f87171':'#fbbf24'}">이슈${d.iss}</span>`:''}</div>
             </div>`).join(''):'<div class="empty">집계 없음</div>';
         })()}
       </div>
@@ -435,34 +444,34 @@ function renderImdsQuarterlyChart(q){
   if(!q || !Array.isArray(q.quarters) || !q.quarters.length) return '';
   const tot=q.total||{}, qs=q.quarters;
   const rec=q.receipt||[], done=q.completed_total||[], ong=q.ongoing||[];
-  const W=340, H=130, Px=28, Py=22, bot=H-22;
+  const W=680, H=155, Px=58, Py=24, bot=H-24;
   const mxBar=Math.max(...rec, ...done, 1);
   const mxOng=Math.max(...ong, 1);
   const step=(W-Px*2)/qs.length;
-  const bw=16;
+  const bw=28;
   const pts=qs.map((qt,idx)=>{
     const cx=Px+step*idx+step/2;
     const rV=rec[idx]||0, dV=done[idx]||0, oV=ong[idx]||0;
     const rH=Math.max(4, Math.round((rV/mxBar)*(bot-Py)));
     const dH=Math.max(4, Math.round((dV/mxBar)*(bot-Py)));
-    const oY=bot - ((oV/mxOng)*(bot-Py-14));
+    const oY=bot - ((oV/mxOng)*(bot-Py-16));
     return {qt, cx, rV, dV, oV, rH, dH, oY};
   });
   const oLine=pts.map(p=>`${p.cx.toFixed(1)},${p.oY.toFixed(1)}`).join(' ');
-  return `<div class="card">
+  return `<div class="card" style="grid-column:1/-1">
     <h2><span>🌿 IMDS 분기별 실적 &amp; 잔여 (2026Y)</span><span class="tag y">Q4 잔여 ${tot.ongoing??31}건 · 완료 ${tot.completion_rate??97.8}%</span></h2>
-    <svg class="chart-box" viewBox="0 0 ${W} ${H}">
+    <svg class="chart-box" style="height:165px" viewBox="0 0 ${W} ${H}">
       ${pts.map(p=>`
-        <rect x="${(p.cx-bw-2).toFixed(1)}" y="${(bot-p.rH).toFixed(1)}" width="${bw}" height="${p.rH}" rx="2" fill="#38bdf8" opacity="0.85"/>
-        <text x="${(p.cx-bw/2-2).toFixed(1)}" y="${(bot-p.rH-3).toFixed(1)}" text-anchor="middle" fill="#7dd3fc" font-size="8.5" font-weight="700">${p.rV}</text>
-        <rect x="${(p.cx+2).toFixed(1)}" y="${(bot-p.dH).toFixed(1)}" width="${bw}" height="${p.dH}" rx="2" fill="#34d399" opacity="0.88"/>
-        <text x="${(p.cx+bw/2+2).toFixed(1)}" y="${(bot-p.dH-3).toFixed(1)}" text-anchor="middle" fill="#6ee7b7" font-size="8.5" font-weight="700">${p.dV}</text>
-        <text x="${p.cx.toFixed(1)}" y="${H-6}" text-anchor="middle" fill="#cbd5e1" font-size="10" font-weight="800">${esc(p.qt)}</text>
+        <rect x="${(p.cx-bw-3).toFixed(1)}" y="${(bot-p.rH).toFixed(1)}" width="${bw}" height="${p.rH}" rx="3" fill="#38bdf8" opacity="0.85"/>
+        <text x="${(p.cx-bw/2-3).toFixed(1)}" y="${(bot-p.rH-4).toFixed(1)}" text-anchor="middle" fill="#7dd3fc" font-size="10.5" font-weight="700">${p.rV}</text>
+        <rect x="${(p.cx+3).toFixed(1)}" y="${(bot-p.dH).toFixed(1)}" width="${bw}" height="${p.dH}" rx="3" fill="#34d399" opacity="0.88"/>
+        <text x="${(p.cx+bw/2+3).toFixed(1)}" y="${(bot-p.dH-4).toFixed(1)}" text-anchor="middle" fill="#6ee7b7" font-size="10.5" font-weight="700">${p.dV}</text>
+        <text x="${p.cx.toFixed(1)}" y="${H-6}" text-anchor="middle" fill="#cbd5e1" font-size="11.5" font-weight="800">${esc(p.qt)}</text>
       `).join('')}
-      <polyline fill="none" stroke="#fb923c" stroke-width="2" points="${oLine}"/>
+      <polyline fill="none" stroke="#fb923c" stroke-width="2.5" points="${oLine}"/>
       ${pts.map(p=>`
-        <circle cx="${p.cx.toFixed(1)}" cy="${p.oY.toFixed(1)}" r="3.5" fill="#fb923c" stroke="#0b1220" stroke-width="1.2"/>
-        <text x="${p.cx.toFixed(1)}" y="${(p.oY-6).toFixed(1)}" text-anchor="middle" fill="#fdba74" font-size="8.5" font-weight="800">잔여 ${p.oV}</text>
+        <circle cx="${p.cx.toFixed(1)}" cy="${p.oY.toFixed(1)}" r="4.5" fill="#fb923c" stroke="#0b1220" stroke-width="1.5"/>
+        <text x="${p.cx.toFixed(1)}" y="${(p.oY-8).toFixed(1)}" text-anchor="middle" fill="#fdba74" font-size="10.5" font-weight="800">잔여 ${p.oV}</text>
       `).join('')}
     </svg>
     <div class="legend">
@@ -484,7 +493,7 @@ function renderBacklogChart(bt, ms){
   const view=pts.slice(-30);
   const vals=view.map(x=>x.val).filter(v=>v!=null);
   if(!view.length || !vals.length) return '';
-  const W=340, H=130, Px=18, Py=20, bot=H-18;
+  const W=680, H=160, Px=24, Py=24, bot=H-22;
   const mx=Math.max(...vals, 1), mn=Math.max(0, Math.min(...vals)-3);
   const span=Math.max(mx-mn, 1);
   const mxDone=Math.max(...view.map(x=>x.done), 1);
@@ -495,25 +504,25 @@ function renderBacklogChart(bt, ms){
     return {cx, cy, dh, ...x};
   });
   const lineCoords=coords.filter(c=>c.cy!=null);
-  const bw=Math.max(4, Math.min(16, Math.floor((W-Px*2)/Math.max(view.length,1)*0.55)));
-  const lblStep=view.length>20?5:(view.length>12?3:2);
-  const valFs=view.length>18?'7':'8.5';
+  const bw=Math.max(8, Math.min(18, Math.floor((W-Px*2)/Math.max(view.length,1)*0.55)));
+  const lblStep=view.length>20?4:(view.length>12?2:1);
+  const valFs='9.5';
   const line=lineCoords.map(c=>`${c.cx.toFixed(1)},${c.cy.toFixed(1)}`).join(' ');
   const area=`${lineCoords[0].cx.toFixed(1)},${bot} ${line} ${lineCoords[lineCoords.length-1].cx.toFixed(1)},${bot}`;
   const cur=bt.today_pending ?? ms.total_active_queue ?? lineCoords[lineCoords.length-1].val;
-  return `<div class="card">
+  return `<div class="card" style="grid-column:1/-1">
     <h2><span>📐 잔여 측정 건수 추이 (최근 30일)</span><span class="tag y">잔여 ${cur}건 · 완료 ${bt.completion_rate??'-'}%</span></h2>
-    <svg class="chart-box" viewBox="0 0 ${W} ${H}">
+    <svg class="chart-box" style="height:170px" viewBox="0 0 ${W} ${H}">
       ${coords.map(c=>c.dh>0?`
         <rect x="${(c.cx-bw/2).toFixed(1)}" y="${(bot-c.dh).toFixed(1)}" width="${bw}" height="${c.dh}" rx="2" fill="rgba(56,189,248,0.42)" stroke="#38bdf8" stroke-width="0.6"/>
-        <text x="${c.cx.toFixed(1)}" y="${(bot-c.dh-2).toFixed(1)}" text-anchor="middle" fill="#7dd3fc" font-size="7" font-weight="700">${c.done}</text>
+        <text x="${c.cx.toFixed(1)}" y="${(bot-c.dh-3).toFixed(1)}" text-anchor="middle" fill="#7dd3fc" font-size="9" font-weight="700">${c.done}</text>
       `:'').join('')}
       <polygon fill="rgba(251,191,36,0.12)" points="${area}"/>
-      <polyline fill="none" stroke="#fbbf24" stroke-width="2" points="${line}"/>
+      <polyline fill="none" stroke="#fbbf24" stroke-width="2.2" points="${line}"/>
       ${coords.map((c,idx)=>`
-        ${c.cy!=null?`<circle cx="${c.cx.toFixed(1)}" cy="${c.cy.toFixed(1)}" r="${view.length>18?2.3:3}" fill="#fbbf24"/>
-        <text x="${c.cx.toFixed(1)}" y="${(c.cy-5).toFixed(1)}" text-anchor="middle" fill="#fde68a" font-size="${valFs}" font-weight="700">${c.val}</text>`:''}
-        ${idx===0||idx===coords.length-1||idx%lblStep===0?`<text x="${c.cx.toFixed(1)}" y="${H-4}" text-anchor="middle" fill="#64748b" font-size="8">${esc(c.lbl)}</text>`:''}
+        ${c.cy!=null?`<circle cx="${c.cx.toFixed(1)}" cy="${c.cy.toFixed(1)}" r="3.2" fill="#fbbf24"/>
+        <text x="${c.cx.toFixed(1)}" y="${(c.cy-6).toFixed(1)}" text-anchor="middle" fill="#fde68a" font-size="${valFs}" font-weight="700">${c.val}</text>`:''}
+        ${idx===0||idx===coords.length-1||idx%lblStep===0?`<text x="${c.cx.toFixed(1)}" y="${H-5}" text-anchor="middle" fill="#64748b" font-size="9.5">${esc(c.lbl)}</text>`:''}
       `).join('')}
     </svg>
     <div class="legend">
