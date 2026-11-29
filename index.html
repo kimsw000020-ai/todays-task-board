@@ -210,6 +210,7 @@ footer{max-width:1220px;margin:10px auto 26px;padding:0 16px;color:var(--dim);fo
     <button class="tab" data-f="measure">📐 Measurement</button>
     <button class="tab" data-f="imds">🖥️ IMDS/CAMDS</button>
     <button class="tab" data-f="system">📌 System</button>
+    <button class="tab" data-f="engineers">👤 팀원 핵심이슈</button>
     <button class="tab" data-f="attendance">⏱️ 근태 Analytics Pro</button>
   </div>
   <section class="charts" id="charts"></section>
@@ -222,7 +223,8 @@ footer{max-width:1220px;margin:10px auto 26px;padding:0 16px;color:var(--dim);fo
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let DATA=null, ATT=null, FILTER='all', ATT_MONTH=null, ATT_EMP=null, ATT_DEPT='all';
+let DATA=null, ATT=null, ENG_BRIEF=null, SEL_ENG='김성훈', FILTER='all', ATT_MONTH=null, ATT_EMP=null, ATT_DEPT='all';
+const FOCUS_ENGINEERS=['김성훈','박동근','김예경','박성우','김선진','김승영','이상진'];
 const TEAM_DEPT={
   '김성훈':'Proto Shop','박동근':'Proto Shop','장은주':'Proto Shop','서민숙':'Proto Shop','이은순':'Proto Shop','정성호':'Proto Shop(GP)',
   '김예경':'측정','박성우':'측정','김선진':'측정',
@@ -306,14 +308,20 @@ function renderTaskCharts(){
       </div>
     </div>
     <div class="card">
-      <h2><span>👥 금일 중점 업무 분포</span><span class="tag">총 ${totalToday}건</span></h2>
+      <h2><span>👥 금일 중점 업무 분포 (7명)</span><span class="tag">${ENG_BRIEF&&Array.isArray(ENG_BRIEF.distribution)&&ENG_BRIEF.distribution.length?`총 ${ENG_BRIEF.distribution.reduce((a,x)=>a+(+x.today_actions_count||0),0)}건 · 이슈 ${ENG_BRIEF.distribution.reduce((a,x)=>a+(+x.issues_count||0),0)}건`:`총 ${totalToday}건`}</span></h2>
       <div class="chart-body">
-        ${topO.length?topO.map(([name,cnt])=>`
-          <div class="wrow">
-            <div class="wname" title="${esc(name)}">${esc(name)}</div>
-            <div class="wtrack"><i style="width:${(cnt/maxO*100).toFixed(0)}%"></i></div>
-            <div class="wcnt">${cnt}건</div>
-          </div>`).join(''):'<div class="empty">집계 없음</div>'}
+        ${(()=>{
+          const dist=(ENG_BRIEF&&Array.isArray(ENG_BRIEF.distribution)&&ENG_BRIEF.distribution.length)
+            ? FOCUS_ENGINEERS.map(n=>{const f=ENG_BRIEF.distribution.find(d=>d.name===n)||{};return {name:n,cnt:+(f.today_actions_count??f.last_24h_count??0),iss:+(f.issues_count||0),hi:+(f.high_issues_count||0)};})
+            : topO.map(([name,cnt])=>({name,cnt,iss:0,hi:0}));
+          const mxD=Math.max(...dist.map(x=>x.cnt),1);
+          return dist.length?dist.map(d=>`
+            <div class="wrow" style="cursor:pointer" onclick="selectEngBrief('${esc(d.name)}',true)" title="${esc(d.name)} 핵심이슈 보기">
+              <div class="wname" title="${esc(d.name)}">${esc(d.name)}</div>
+              <div class="wtrack"><i style="width:${(d.cnt/mxD*100).toFixed(0)}%;background:${d.hi>0?'#f87171':(d.iss>0?'#fbbf24':'#38bdf8')}"></i></div>
+              <div class="wcnt" style="width:auto;min-width:54px">${d.cnt}건${d.iss?` · <span style="color:${d.hi>0?'#f87171':'#fbbf24'}">이슈${d.iss}</span>`:''}</div>
+            </div>`).join(''):'<div class="empty">집계 없음</div>';
+        })()}
       </div>
     </div>
     ${renderProtoChart(p.chart, ps)}
@@ -713,18 +721,90 @@ function render(){
       }).join(''):'<div class="empty">표시할 항목이 없습니다.</div>'}</div>
     </section>`;
   }
+  if(FILTER==='all'||FILTER==='engineers'){
+    html+=renderEngineerBriefingsSection();
+  }
   $('#app').innerHTML=html;
+}
+
+function selectEngBrief(name, scrollTo){
+  SEL_ENG=name;
+  render();
+  if(scrollTo){
+    const el=document.getElementById('eng-brief-card');
+    if(el) el.scrollIntoView({behavior:'smooth', block:'start'});
+  }
+}
+
+function renderEngineerBriefingsSection(){
+  const list=(ENG_BRIEF&&Array.isArray(ENG_BRIEF.engineers))?ENG_BRIEF.engineers:[];
+  const upd=(ENG_BRIEF&&ENG_BRIEF.updated_at)?ENG_BRIEF.updated_at:'미동기화';
+  if(!list.length){
+    return `<section class="card" id="eng-brief-card" style="grid-column:1/-1">
+      <h2><span>👤 Proto Engineer 핵심 이슈 (당일 · 최근 7일)</span><span class="tag">대기</span></h2>
+      <div class="empty">아직 7명 엔지니어 브리핑 스냅샷이 생성되지 않았습니다. Main PC Hub에서 부팅 또는 수동 동기화 후 확인해 주세요.</div>
+    </section>`;
+  }
+  const cur=list.find(x=>x.name===SEL_ENG)||list[0];
+  SEL_ENG=cur.name;
+  const st=cur.stats||{}, br=cur.briefing||{};
+  const acts=Array.isArray(br.today_actions)?br.today_actions:[];
+  const iss=Array.isArray(br.current_issues)?br.current_issues:[];
+  const wk=Array.isArray(br.weekly_summary)?br.weekly_summary:[];
+  return `<section class="card" id="eng-brief-card" style="grid-column:1/-1">
+    <h2><span>👤 Proto Engineer 핵심 이슈 (당일 · 최근 7일)</span><span class="tag">${esc(upd)}</span></h2>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+      ${FOCUS_ENGINEERS.map(n=>{
+        const item=list.find(x=>x.name===n)||{};
+        const ib=item.briefing||{};
+        const ic=(ib.current_issues||[]).length;
+        const ac=(ib.today_actions||[]).length;
+        const active=n===cur.name;
+        return `<button class="tab ${active?'on':''}" style="padding:5px 10px;font-size:12px" onclick="selectEngBrief('${esc(n)}',false)">${esc(n)} <span style="opacity:.8">(${ac}/${ic})</span></button>`;
+      }).join('')}
+    </div>
+    <div class="kpis" style="grid-template-columns:repeat(4,1fr);margin-bottom:10px">
+      <div class="kpi"><b>${acts.length}</b><i>당일 주요업무</i></div>
+      <div class="kpi"><b style="color:${iss.length?'#fbbf24':'#34d399'}">${iss.length}</b><i>주간 핵심이슈</i></div>
+      <div class="kpi"><b>${st.total??0}</b><i>7일 메일</i></div>
+      <div class="kpi"><b>${st.last_24h_count??0}</b><i>24h 수신</i></div>
+    </div>
+    ${br.executive_note?`<div class="tcard" style="margin-bottom:8px;border-left:3px solid #38bdf8"><div class="ttitle" style="font-size:12px;color:#93c5fd;margin-bottom:3px">💡 요약 총평 · ${esc(cur.name)} ${esc(cur.position||'')}</div><div style="font-size:12.5px;line-height:1.5;color:#e2e8f0">${esc(br.executive_note)}</div></div>`:''}
+    <div class="list" style="margin-bottom:8px">
+      <div class="ttitle" style="font-size:12.5px;color:#34d399;margin:4px 0 2px">✅ 당일(24시간) 주요 업무 (${acts.length}건)</div>
+      ${acts.length?acts.map(a=>`<div class="tcard ${String(a.priority||'').toUpperCase()==='URGENT'?'p0':''}">
+        <div class="tcard-top"><div class="ttitle">${esc(a.task||'')}</div>${String(a.priority||'').toUpperCase()==='URGENT'?'<span class="tag r">긴급</span>':'<span class="tag g">당일</span>'}</div>
+        <div class="meta"><span class="chip">${a.recipient_role==='indirect'?'간접(CC)':'직접(To)'}</span>${a.time?`<span class="chip">🕒 ${esc(a.time)}</span>`:''}${a.source_subject?`<span class="chip">📩 ${esc(a.source_subject)}</span>`:''}</div>
+      </div>`).join(''):'<div class="empty" style="padding:8px">당일(24h) 내 긴급/주요 업무 없음</div>'}
+    </div>
+    <div class="list" style="margin-bottom:8px">
+      <div class="ttitle" style="font-size:12.5px;color:#fbbf24;margin:4px 0 2px">⚠️ 최근 1주일간 핵심 이슈 사항 (${iss.length}건)</div>
+      ${iss.length?iss.map(x=>{
+        const sev=String(x.severity||'MEDIUM').toUpperCase();
+        const cls=sev==='HIGH'?'p0':(sev==='MEDIUM'?'p1':'');
+        const tcls=sev==='HIGH'?'r':(sev==='LOW'?'g':'y');
+        return `<div class="tcard ${cls}">
+          <div class="tcard-top"><div class="ttitle">${esc(x.title||'이슈')}</div><span class="tag ${tcls}">${esc(sev)}</span></div>
+          ${x.detail?`<div style="font-size:12px;color:#cbd5e1;line-height:1.45;margin-top:4px">${esc(x.detail)}</div>`:''}
+          ${x.source_subject?`<div class="meta"><span class="chip">📩 ${esc(x.source_subject)}</span></div>`:''}
+        </div>`;
+      }).join(''):'<div class="empty" style="padding:8px">최근 7일간 식별된 핵심 이슈 없음</div>'}
+    </div>
+    ${wk.length?`<div class="tcard"><div class="ttitle" style="font-size:12.5px;color:#cbd5e1;margin-bottom:4px">📅 주간 업무 요약 (최근 7일)</div><ul class="sys-ul">${wk.map(w=>`<li>${esc(w)}</li>`).join('')}</ul></div>`:''}
+  </section>`;
 }
 
 async function load(){
   try{
-    const [tr, ar]=await Promise.all([
+    const [tr, ar, er]=await Promise.all([
       fetch('./tasks.json?t='+Date.now(),{cache:'no-store'}),
-      fetch('./attendance.json?t='+Date.now(),{cache:'no-store'}).catch(()=>null)
+      fetch('./attendance.json?t='+Date.now(),{cache:'no-store'}).catch(()=>null),
+      fetch('./engineer_briefings.json?t='+Date.now(),{cache:'no-store'}).catch(()=>null)
     ]);
     if(!tr.ok)throw new Error('tasks.json HTTP '+tr.status);
     DATA=await tr.json();
     if(ar && ar.ok) ATT=await ar.json();
+    if(er && er.ok) ENG_BRIEF=await er.json();
     $('#upd').textContent='기준 시각: '+(DATA.timestamp||'-');
     render();
   }catch(e){
