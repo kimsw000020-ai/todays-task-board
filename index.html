@@ -423,29 +423,30 @@ function renderBacklogChart(bt, ms){
   if(!bt || !Array.isArray(bt.chart_labels)) return '';
   const pts=[];
   for(let i=0;i<bt.chart_labels.length;i++){
-    if(bt.chart_data && bt.chart_data[i]!=null){
-      pts.push({lbl:bt.chart_labels[i], val:+bt.chart_data[i], done:+(bt.chart_done?.[i]||0)});
-    }
+    const rawVal = bt.chart_data ? bt.chart_data[i] : null;
+    const rawDone = bt.chart_done ? bt.chart_done[i] : 0;
+    pts.push({lbl:bt.chart_labels[i], val:(rawVal!=null ? +rawVal : null), done:(rawDone!=null ? +rawDone : 0)});
   }
   const view=pts.slice(-30);
-  if(!view.length) return '';
+  const vals=view.map(x=>x.val).filter(v=>v!=null);
+  if(!view.length || !vals.length) return '';
   const W=340, H=130, Px=18, Py=20, bot=H-18;
-  const vals=view.map(x=>x.val);
   const mx=Math.max(...vals, 1), mn=Math.max(0, Math.min(...vals)-3);
   const span=Math.max(mx-mn, 1);
   const mxDone=Math.max(...view.map(x=>x.done), 1);
   const coords=view.map((x,i)=>{
     const cx=Px+(view.length>1?i/(view.length-1)*(W-Px*2):(W-Px*2)/2);
-    const cy=bot-((x.val-mn)/span*(bot-Py));
+    const cy=x.val!=null ? bot-((x.val-mn)/span*(bot-Py)) : null;
     const dh=x.done>0 ? Math.max(4, Math.round((x.done/mxDone)*((bot-Py)*0.55))) : 0;
     return {cx, cy, dh, ...x};
   });
+  const lineCoords=coords.filter(c=>c.cy!=null);
   const bw=Math.max(4, Math.min(16, Math.floor((W-Px*2)/Math.max(view.length,1)*0.55)));
   const lblStep=view.length>20?5:(view.length>12?3:2);
   const valFs=view.length>18?'7':'8.5';
-  const line=coords.map(c=>`${c.cx.toFixed(1)},${c.cy.toFixed(1)}`).join(' ');
-  const area=`${coords[0].cx.toFixed(1)},${bot} ${line} ${coords[coords.length-1].cx.toFixed(1)},${bot}`;
-  const cur=bt.today_pending ?? ms.total_active_queue ?? view[view.length-1].val;
+  const line=lineCoords.map(c=>`${c.cx.toFixed(1)},${c.cy.toFixed(1)}`).join(' ');
+  const area=`${lineCoords[0].cx.toFixed(1)},${bot} ${line} ${lineCoords[lineCoords.length-1].cx.toFixed(1)},${bot}`;
+  const cur=bt.today_pending ?? ms.total_active_queue ?? lineCoords[lineCoords.length-1].val;
   return `<div class="card">
     <h2><span>📐 잔여 측정 건수 추이 (최근 30일)</span><span class="tag y">잔여 ${cur}건 · 완료 ${bt.completion_rate??'-'}%</span></h2>
     <svg class="chart-box" viewBox="0 0 ${W} ${H}">
@@ -456,8 +457,8 @@ function renderBacklogChart(bt, ms){
       <polygon fill="rgba(251,191,36,0.12)" points="${area}"/>
       <polyline fill="none" stroke="#fbbf24" stroke-width="2" points="${line}"/>
       ${coords.map((c,idx)=>`
-        <circle cx="${c.cx.toFixed(1)}" cy="${c.cy.toFixed(1)}" r="${view.length>18?2.3:3}" fill="#fbbf24"/>
-        <text x="${c.cx.toFixed(1)}" y="${(c.cy-5).toFixed(1)}" text-anchor="middle" fill="#fde68a" font-size="${valFs}" font-weight="700">${c.val}</text>
+        ${c.cy!=null?`<circle cx="${c.cx.toFixed(1)}" cy="${c.cy.toFixed(1)}" r="${view.length>18?2.3:3}" fill="#fbbf24"/>
+        <text x="${c.cx.toFixed(1)}" y="${(c.cy-5).toFixed(1)}" text-anchor="middle" fill="#fde68a" font-size="${valFs}" font-weight="700">${c.val}</text>`:''}
         ${idx===0||idx===coords.length-1||idx%lblStep===0?`<text x="${c.cx.toFixed(1)}" y="${H-4}" text-anchor="middle" fill="#64748b" font-size="8">${esc(c.lbl)}</text>`:''}
       `).join('')}
     </svg>
