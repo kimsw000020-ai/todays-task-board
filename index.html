@@ -10,14 +10,24 @@
   --bg:#0b1120;--panel:#111827;--panel2:#0f172a;--border:#1e293b;--border2:#334155;
   --text:#f1f5f9;--muted:#94a3b8;--dim:#64748b;
   --blue:#38bdf8;--indigo:#818cf8;--green:#34d399;--amber:#fbbf24;--red:#f87171;
+  --ui-scale:1;--ui-font:13.5px;--ui-pad:15px;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{max-width:100%;overflow-x:hidden}
 body{
   margin:0;background:radial-gradient(1200px 500px at 15% -10%,#17255455,transparent),var(--bg);
   color:var(--text);font-family:-apple-system,"Pretendard","Malgun Gothic","Segoe UI",sans-serif;
-  font-size:13.5px;line-height:1.5;font-variant-numeric:tabular-nums;
+  font-size:var(--ui-font);line-height:1.5;font-variant-numeric:tabular-nums;
 }
+.fit-modal{position:fixed;inset:0;z-index:50;background:rgba(2,6,23,.72);backdrop-filter:blur(4px);display:none;align-items:flex-end;justify-content:center}
+.fit-modal.on{display:flex}
+.fit-sheet{width:100%;max-width:460px;background:#0f172a;border:1px solid #334155;border-radius:16px 16px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -10px 30px rgba(0,0,0,.5)}
+.fit-sheet h3{margin:0 0 12px;font-size:14.5px;color:#f8fafc;display:flex;justify-content:space-between;align-items:center}
+.fit-row{margin-bottom:12px}
+.fit-lbl{display:flex;justify-content:space-between;font-size:12px;color:#94a3b8;margin-bottom:6px;font-weight:700}
+.fit-chips{display:flex;gap:6px;flex-wrap:wrap}
+.fit-chip{flex:1;min-width:64px;padding:7px 8px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#cbd5e1;font-size:11.5px;font-weight:700;cursor:pointer;text-align:center}
+.fit-chip.on{background:#0284c7;border-color:#38bdf8;color:#fff}
 header{
   position:sticky;top:0;z-index:20;
   background:rgba(11,17,32,.86);backdrop-filter:blur(12px);
@@ -46,7 +56,7 @@ button.rf{
 }
 button.rf:hover{background:#1e293b}
 
-main{padding:16px}
+main{padding:var(--ui-pad);zoom:var(--ui-scale)}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
 .tab{
   background:var(--panel);color:var(--muted);border:1px solid var(--border);
@@ -54,13 +64,13 @@ main{padding:16px}
 }
 .tab.on{background:rgba(56,189,248,.14);color:var(--blue);border-color:rgba(56,189,248,.45)}
 
-.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-bottom:16px;align-items:stretch}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px;margin-bottom:16px;align-items:stretch}
 .charts .card{display:flex;flex-direction:column;justify-content:space-between;min-height:228px}
 .charts .chart-body{flex:1;display:flex;flex-direction:column;justify-content:center}
 .charts .chart-box{width:100%;height:130px;background:#0b1220;border:1px solid #1e293b;border-radius:10px;box-sizing:border-box}
 .card{
   background:linear-gradient(180deg,#111827,#0f172a);
-  border:1px solid var(--border);border-radius:14px;padding:15px;
+  border:1px solid var(--border);border-radius:14px;padding:var(--ui-pad);
   box-shadow:0 8px 24px rgba(0,0,0,.22);
 }
 .card h2{
@@ -198,10 +208,46 @@ footer{max-width:1220px;margin:10px auto 26px;padding:0 16px;color:var(--dim);fo
     </div>
     <div class="ctrl">
       <input class="q" id="q" type="search" placeholder="품명, 담당자, 사원명, P0 검색…" oninput="render()">
+      <button class="rf" onclick="openFitModal()" title="화면 크기 설정">⚙️</button>
       <button class="rf" onclick="load()">🔄 새로고침</button>
     </div>
   </div>
 </header>
+<div id="fitModal" class="fit-modal" onclick="if(event.target===this)closeFitModal()">
+  <div class="fit-sheet">
+    <h3><span>📐 모바일 화면 피팅 설정</span><button class="rf" onclick="closeFitModal()">닫기</button></h3>
+    <div class="fit-row">
+      <div class="fit-lbl"><span>화면 배율 (디바이스 피팅)</span><span id="fitScaleVal">100%</span></div>
+      <input id="fitScaleRange" type="range" min="75" max="120" step="5" value="100" style="width:100%;accent-color:#38bdf8" oninput="setFitSetting('scale', +this.value)">
+      <div class="fit-chips" style="margin-top:6px">
+        <button class="fit-chip" data-fit-preset="auto" onclick="applyFitAuto()">자동 피팅</button>
+        <button class="fit-chip" data-fit-preset="85" onclick="setFitSetting('scale',85)">85% (축소)</button>
+        <button class="fit-chip" data-fit-preset="100" onclick="setFitSetting('scale',100)">100% (표준)</button>
+        <button class="fit-chip" data-fit-preset="110" onclick="setFitSetting('scale',110)">110% (확대)</button>
+      </div>
+    </div>
+    <div class="fit-row">
+      <div class="fit-lbl"><span>글자 크기</span><span id="fitFontVal">표준</span></div>
+      <div class="fit-chips">
+        <button class="fit-chip" data-fit-font="12" onclick="setFitSetting('font',12)">작게</button>
+        <button class="fit-chip" data-fit-font="13.5" onclick="setFitSetting('font',13.5)">표준</button>
+        <button class="fit-chip" data-fit-font="15.5" onclick="setFitSetting('font',15.5)">크게</button>
+      </div>
+    </div>
+    <div class="fit-row">
+      <div class="fit-lbl"><span>카드 여백 밀도</span><span id="fitPadVal">표준</span></div>
+      <div class="fit-chips">
+        <button class="fit-chip" data-fit-pad="10" onclick="setFitSetting('pad',10)">좁게</button>
+        <button class="fit-chip" data-fit-pad="15" onclick="setFitSetting('pad',15)">표준</button>
+        <button class="fit-chip" data-fit-pad="20" onclick="setFitSetting('pad',20)">여유</button>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
+      <small id="fitDevInfo" style="color:#64748b;font-size:11px"></small>
+      <button class="rf" onclick="resetFitSettings()">기본값 복원</button>
+    </div>
+  </div>
+</div>
 
 <main class="wrap">
   <div class="tabs" id="tabs">
@@ -811,6 +857,58 @@ async function load(){
     $('#app').innerHTML=`<div class="err">⚠️ 데이터를 불러오지 못했습니다: ${esc(e.message)}</div>`;
   }
 }
+const FIT_KEY='aptiv_board_mobile_fit_v1';
+function getFitSettings(){
+  try{return Object.assign({mode:'auto',scale:100,font:13.5,pad:15}, JSON.parse(localStorage.getItem(FIT_KEY)||'{}'));}
+  catch(e){return {mode:'auto',scale:100,font:13.5,pad:15};}
+}
+function computeAutoScale(){
+  const w=Math.min(window.innerWidth||390, document.documentElement.clientWidth||390);
+  if(w<=340) return 85;
+  if(w<=375) return 92;
+  if(w<=430) return 100;
+  return 100;
+}
+function applyFitSettings(){
+  const s=getFitSettings();
+  const effScale=s.mode==='auto'?computeAutoScale():s.scale;
+  const r=document.documentElement.style;
+  r.setProperty('--ui-scale',(effScale/100).toFixed(2));
+  r.setProperty('--ui-font',s.font+'px');
+  r.setProperty('--ui-pad',s.pad+'px');
+  const elVal=document.getElementById('fitScaleVal');
+  if(elVal) elVal.textContent=(s.mode==='auto'?'자동 ':'')+effScale+'%';
+  const elRng=document.getElementById('fitScaleRange');
+  if(elRng) elRng.value=effScale;
+  const elFont=document.getElementById('fitFontVal');
+  if(elFont) elFont.textContent=s.font<=12.5?'작게':(s.font>=15?'크게':'표준');
+  const elPad=document.getElementById('fitPadVal');
+  if(elPad) elPad.textContent=s.pad<=11?'좁게':(s.pad>=18?'여유':'표준');
+  const elInfo=document.getElementById('fitDevInfo');
+  if(elInfo) elInfo.textContent=`화면 폭 ${window.innerWidth}px`;
+  document.querySelectorAll('[data-fit-preset]').forEach(b=>{
+    const p=b.getAttribute('data-fit-preset');
+    b.classList.toggle('on',(p==='auto'&&s.mode==='auto')||(p!=='auto'&&s.mode!=='auto'&&+p===s.scale));
+  });
+  document.querySelectorAll('[data-fit-font]').forEach(b=>b.classList.toggle('on',+b.getAttribute('data-fit-font')===s.font));
+  document.querySelectorAll('[data-fit-pad]').forEach(b=>b.classList.toggle('on',+b.getAttribute('data-fit-pad')===s.pad));
+}
+function setFitSetting(k,v){
+  const s=getFitSettings();
+  if(k==='scale'){s.mode='manual';s.scale=v;} else s[k]=v;
+  localStorage.setItem(FIT_KEY,JSON.stringify(s));
+  applyFitSettings();
+}
+function applyFitAuto(){
+  const s=getFitSettings(); s.mode='auto'; s.scale=computeAutoScale();
+  localStorage.setItem(FIT_KEY,JSON.stringify(s));
+  applyFitSettings();
+}
+function resetFitSettings(){localStorage.removeItem(FIT_KEY);applyFitSettings();}
+function openFitModal(){applyFitSettings();document.getElementById('fitModal').classList.add('on');}
+function closeFitModal(){document.getElementById('fitModal').classList.remove('on');}
+addEventListener('resize',()=>{if(getFitSettings().mode==='auto')applyFitSettings();});
+applyFitSettings();
 load();
 </script>
 </body>
