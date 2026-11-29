@@ -427,7 +427,7 @@ function renderBacklogChart(bt, ms){
       pts.push({lbl:bt.chart_labels[i], val:+bt.chart_data[i], done:+(bt.chart_done?.[i]||0)});
     }
   }
-  const view=pts.slice(-12);
+  const view=pts.slice(-30);
   if(!view.length) return '';
   const W=340, H=130, Px=18, Py=20, bot=H-18;
   const vals=view.map(x=>x.val);
@@ -440,23 +440,25 @@ function renderBacklogChart(bt, ms){
     const dh=x.done>0 ? Math.max(4, Math.round((x.done/mxDone)*((bot-Py)*0.55))) : 0;
     return {cx, cy, dh, ...x};
   });
-  const bw=Math.max(8, Math.min(16, Math.floor((W-Px*2)/Math.max(view.length,1)*0.5)));
+  const bw=Math.max(4, Math.min(16, Math.floor((W-Px*2)/Math.max(view.length,1)*0.55)));
+  const lblStep=view.length>20?5:(view.length>12?3:2);
+  const valFs=view.length>18?'7':'8.5';
   const line=coords.map(c=>`${c.cx.toFixed(1)},${c.cy.toFixed(1)}`).join(' ');
   const area=`${coords[0].cx.toFixed(1)},${bot} ${line} ${coords[coords.length-1].cx.toFixed(1)},${bot}`;
   const cur=bt.today_pending ?? ms.total_active_queue ?? view[view.length-1].val;
   return `<div class="card">
-    <h2><span>📐 잔여 측정 건수 추이</span><span class="tag y">잔여 ${cur}건 · 완료 ${bt.completion_rate??'-'}%</span></h2>
+    <h2><span>📐 잔여 측정 건수 추이 (최근 30일)</span><span class="tag y">잔여 ${cur}건 · 완료 ${bt.completion_rate??'-'}%</span></h2>
     <svg class="chart-box" viewBox="0 0 ${W} ${H}">
       ${coords.map(c=>c.dh>0?`
         <rect x="${(c.cx-bw/2).toFixed(1)}" y="${(bot-c.dh).toFixed(1)}" width="${bw}" height="${c.dh}" rx="2" fill="rgba(56,189,248,0.42)" stroke="#38bdf8" stroke-width="0.6"/>
-        <text x="${c.cx.toFixed(1)}" y="${(bot-c.dh-2).toFixed(1)}" text-anchor="middle" fill="#7dd3fc" font-size="7.5" font-weight="700">${c.done}</text>
+        <text x="${c.cx.toFixed(1)}" y="${(bot-c.dh-2).toFixed(1)}" text-anchor="middle" fill="#7dd3fc" font-size="7" font-weight="700">${c.done}</text>
       `:'').join('')}
       <polygon fill="rgba(251,191,36,0.12)" points="${area}"/>
       <polyline fill="none" stroke="#fbbf24" stroke-width="2" points="${line}"/>
       ${coords.map((c,idx)=>`
-        <circle cx="${c.cx.toFixed(1)}" cy="${c.cy.toFixed(1)}" r="3" fill="#fbbf24"/>
-        <text x="${c.cx.toFixed(1)}" y="${(c.cy-6).toFixed(1)}" text-anchor="middle" fill="#fde68a" font-size="8.5" font-weight="700">${c.val}</text>
-        ${idx===0||idx===coords.length-1||idx%2===0?`<text x="${c.cx.toFixed(1)}" y="${H-4}" text-anchor="middle" fill="#64748b" font-size="8.5">${esc(c.lbl)}</text>`:''}
+        <circle cx="${c.cx.toFixed(1)}" cy="${c.cy.toFixed(1)}" r="${view.length>18?2.3:3}" fill="#fbbf24"/>
+        <text x="${c.cx.toFixed(1)}" y="${(c.cy-5).toFixed(1)}" text-anchor="middle" fill="#fde68a" font-size="${valFs}" font-weight="700">${c.val}</text>
+        ${idx===0||idx===coords.length-1||idx%lblStep===0?`<text x="${c.cx.toFixed(1)}" y="${H-4}" text-anchor="middle" fill="#64748b" font-size="8">${esc(c.lbl)}</text>`:''}
       `).join('')}
     </svg>
     <div class="legend">
