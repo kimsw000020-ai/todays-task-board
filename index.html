@@ -64,10 +64,15 @@ main{padding:var(--ui-pad);zoom:var(--ui-scale)}
 }
 .tab.on{background:rgba(56,189,248,.14);color:var(--blue);border-color:rgba(56,189,248,.45)}
 
-.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px;margin-bottom:16px;align-items:stretch}
-.charts .card{display:flex;flex-direction:column;justify-content:space-between;min-height:228px}
+.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:16px;align-items:stretch}
+.charts .card{display:flex;flex-direction:column;justify-content:space-between;min-height:210px}
 .charts .chart-body{flex:1;display:flex;flex-direction:column;justify-content:center}
-.charts .chart-box{width:100%;height:130px;background:#0b1220;border:1px solid #1e293b;border-radius:10px;box-sizing:border-box}
+.charts .chart-box{width:100%;height:145px;background:#0b1220;border:1px solid #1e293b;border-radius:10px;box-sizing:border-box;display:block}
+@media (max-width:720px){
+  .charts{grid-template-columns:1fr;gap:10px}
+  .charts .card{min-height:auto}
+  .charts .chart-box{height:135px !important}
+}
 .card{
   background:linear-gradient(180deg,#111827,#0f172a);
   border:1px solid var(--border);border-radius:14px;padding:var(--ui-pad);
