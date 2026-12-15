@@ -402,6 +402,7 @@ function renderTaskCharts(){
     ${renderBacklogChart(m.backlog_trend, ms)}
     ${renderImdsQuarterlyChart(i.quarterly_summary)}
     ${renderCmdtMonthlyChart(DATA.cmdt)}
+    ${renderOutsourcingStatusChart(DATA.outsourcing_crimp)}
     ${renderOvertimeCharts(DATA.overtime)}`;
 }
 
@@ -460,6 +461,31 @@ function renderOvertimeCharts(ot){
         <span>총 ${ot.total_requests??0}건 승인</span>
       </div>
     </div>`;
+}
+
+function renderOutsourcingStatusChart(oc){
+  if(!oc || !Array.isArray(oc.labels) || !oc.labels.length) return '';
+  const lbs=oc.labels, gs=oc.good_series||[], ds=oc.defect_series||[];
+  const W=680, H=165, Px=18, Py=24, bot=H-24, mx=Math.max(...gs,...ds,10);
+  const step=(W-Px*2)/lbs.length, bw=Math.max(5, Math.floor(step*0.36));
+  return `<div class="card">
+    <h2><span>🛠️ OutSourcing Status · 단자검증 실적 (12/07~12/31)</span><span class="tag g">양호율 ${esc(oc.good_rate??0)}% · 총 ${(oc.total_count??0).toLocaleString()}건</span></h2>
+    <div style="overflow-x:auto">
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;min-width:520px;height:165px;background:#0b1426;border:1px solid #1e293b;border-radius:8px">
+        ${lbs.map((lb,idx)=>{
+          const cx=Px+step*idx+step/2, gV=gs[idx]||0, dV=ds[idx]||0;
+          const gH=gV>0?Math.max(3,Math.round(gV/mx*(bot-Py))):0;
+          const dH=dV>0?Math.max(3,Math.round(dV/mx*(bot-Py))):0;
+          const showLbl=(idx===0||idx===lbs.length-1||idx%2===0);
+          return `${gH>0?`<rect x="${(cx-bw-1).toFixed(1)}" y="${(bot-gH).toFixed(1)}" width="${bw}" height="${gH}" rx="1.5" fill="#4472C4"/><text x="${(cx-bw/2-1).toFixed(1)}" y="${(bot-gH-4).toFixed(1)}" text-anchor="middle" fill="#93c5fd" font-size="9" font-weight="700">${gV}</text>`:''}${dH>0?`<rect x="${(cx+1).toFixed(1)}" y="${(bot-dH).toFixed(1)}" width="${bw}" height="${dH}" rx="1.5" fill="#ED7D31"/><text x="${(cx+bw/2+1).toFixed(1)}" y="${(bot-dH-4).toFixed(1)}" text-anchor="middle" fill="#fdba74" font-size="9" font-weight="700">${dV}</text>`:''}${showLbl?`<text x="${cx.toFixed(1)}" y="${H-7}" text-anchor="middle" fill="#94a3b8" font-size="9">${esc(lb)}</text>`:''}`;
+        }).join('')}
+      </svg>
+    </div>
+    <div class="legend" style="justify-content:space-between">
+      <span><span><i class="dot" style="background:#4472C4"></i>양호 ${(oc.total_good??0).toLocaleString()}건</span> &nbsp; <span><i class="dot" style="background:#ED7D31"></i>불량검수 ${(oc.total_defect??0).toLocaleString()}건</span></span>
+      <span style="color:#94a3b8">최근(${esc(oc.latest_date||'-')}): 양호 ${oc.latest_good??0} · 불량 ${oc.latest_defect??0}</span>
+    </div>
+  </div>`;
 }
 
 function renderCmdtMonthlyChart(cm){
